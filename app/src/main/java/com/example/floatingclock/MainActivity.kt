@@ -7,11 +7,14 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.view.Gravity
+import android.view.View
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 
@@ -58,9 +61,40 @@ class MainActivity : Activity() {
         toggle(content, "Часы с секундами", AppPrefs.CLOCK)
         toggle(content, "Дата и номер дня недели", AppPrefs.DATE)
         toggle(content, "Скорость интернета ↓ / ↑", AppPrefs.NETWORK)
-        toggle(content, "Температура аккумулятора", AppPrefs.TEMP)
+        toggle(content, "Температура устройства (АКБ)", AppPrefs.TEMP)
         toggle(content, "FPS (если доступно)", AppPrefs.FPS)
         toggle(content, "Герцовка экрана (Hz)", AppPrefs.HZ)
+
+        text("Погода", 19f, true)
+        text("Выбери город. Геолокация не используется.", 14f)
+        val cityOptions = listOf("Выбери город") + WeatherClient.CITIES
+        val cityAdapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            cityOptions
+        ).also {
+            it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        val citySpinner = Spinner(this).apply {
+            adapter = cityAdapter
+            val savedCity = AppPrefs.prefs(this@MainActivity)
+                .getString(AppPrefs.WEATHER_CITY, "")
+            val index = cityOptions.indexOf(savedCity).let { if (it < 0) 0 else it }
+            setSelection(index)
+        }
+        citySpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val selectedCity = if (position == 0) "" else cityOptions[position]
+                AppPrefs.prefs(this@MainActivity).edit()
+                    .putString(AppPrefs.WEATHER_CITY, selectedCity)
+                    .apply()
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        content.addView(citySpinner)
+        toggle(content, "Температура воздуха", AppPrefs.AIR_TEMP)
+        toggle(content, "Погодные условия", AppPrefs.WEATHER)
 
         text("Свой показатель", 19f, true)
         val custom = EditText(this).apply {
@@ -77,7 +111,7 @@ class MainActivity : Activity() {
         }
         button("Показать панель") { startOverlay() }
         button("Скрыть панель") { stopService(Intent(this, OverlayService::class.java)) }
-        text("FPS сторонних игр может быть недоступен обычному приложению. Температура берётся с датчика аккумулятора.", 12f)
+        text("FPS сторонних игр может быть недоступен обычному приложению. Температура устройства берётся с датчика аккумулятора.", 12f)
         updateStatus()
     }
 
