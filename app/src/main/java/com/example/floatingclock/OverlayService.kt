@@ -25,8 +25,16 @@ class OverlayService : Service() {
     private var oldTx = TrafficStats.getTotalTxBytes()
     private var oldTime = SystemClock.elapsedRealtime()
 
+    private var weatherInfo: WeatherClient.WeatherInfo? = null
+    private var weatherLoading = false
+    private var weatherCityRequested = ""
+    private var lastWeatherRequest = 0L
+    private var weatherFailed = false
+    private val weatherRefreshInterval = 30 * 60 * 1000L
+
     private val ticker = object : Runnable {
         override fun run() {
+            updateWeatherIfNeeded()
             refresh()
             handler.postDelayed(this, 1000)
         }
@@ -57,6 +65,7 @@ class OverlayService : Service() {
         }
         showPanel()
         handler.removeCallbacks(ticker)
+        updateWeatherIfNeeded()
         refresh()
         handler.post(ticker)
         return START_STICKY
@@ -114,6 +123,37 @@ class OverlayService : Service() {
         wm.addView(view, params)
     }
 
+    private fun updateWeatherIfNeeded() {
+        val prefs = AppPrefs.prefs(this)
+        val city = prefs.getString(AppPrefs.WEATHER_CITY, "").orEmpty()
+        val enabled = AppPrefs.enabled(this, AppPrefs.AIR_TEMP) ||
+            AppPrefs.enabled(this, AppPrefs.WEATHER)
+        if (!enabled || city.isBlank() || weatherLoading) return
+
+        val now = SystemClock.elapsedRealtime()
+        val cityChanged = city != weatherCityRequested
+        val timeToRefresh = now - lastWeatherRequest >= weatherRefreshInterval
+        if (!cityChanged && !timeToRefresh) return
+
+        weatherCityRequested = city
+        lastWeatherRequest = now
+        weatherLoading = true
+        WeatherClient.fetch(city) { result ->
+            weatherLoading = false
+            if (AppPrefs.prefs(this).getString(AppPrefs.WEATHER_CITY, "").orEmpty() != city) {
+                return@fetch
+            }
+            result.onSuccess {
+                weatherInfo = it
+                weatherFailed = false
+            }.onFailure {
+                weatherInfo = null
+                weatherFailed = true
+            }
+            refresh()
+        }
+    }
+
     private fun refresh() {
         val view = panel ?: return
         val lines = mutableListOf<String>()
@@ -128,8 +168,25 @@ class OverlayService : Service() {
         if (AppPrefs.enabled(this, AppPrefs.FPS)) lines += "FPS —"
         @Suppress("DEPRECATION")
         if (AppPrefs.enabled(this, AppPrefs.HZ)) lines += "${wm.defaultDisplay.refreshRate.toInt()} Hz"
+
+        val prefs = AppPrefs.prefs(this)
+        val city = prefs.getString(AppPrefs.WEATHER_CITY, "").orEmpty()
+        val info = weatherInfo
+        if (AppPrefs.enabled(this, AppPrefs.AIR_TEMP)) {
+            val value = info?.let { "Воздух ${WeatherClient.formatTemperature(it.temperature)}" }
+                ?: if (city.isBlank()) "Воздух: выбери город"
+                else if (weatherFailed) "Воздух: нет данных" else "Воздух: —"
+            lines += value
+        }
+        if (AppPrefs.enabled(this, AppPrefs.WEATHER)) {
+            val value = info?.let { "${it.icon} ${it.description} · ${it.city}" }
+                ?: if (city.isBlank()) "Погода: выбери город"
+                else if (weatherFailed) "Погода: нет данных" else "Погода: —"
+            lines += value
+        }
+
         if (AppPrefs.enabled(this, AppPrefs.CUSTOM, false)) {
-            val custom = AppPrefs.prefs(this).getString("custom_text", "").orEmpty()
+            val custom = prefs.getString("custom_text", "").orEmpty()
             if (custom.isNotBlank()) lines += custom
         }
         view.text = lines.joinToString("  •  ")
