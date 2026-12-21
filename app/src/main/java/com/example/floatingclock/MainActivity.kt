@@ -78,7 +78,7 @@ class MainActivity : Activity() {
         val citySpinner = Spinner(this).apply {
             adapter = cityAdapter
             val savedCity = AppPrefs.prefs(this@MainActivity)
-                .getString(AppPrefs.WEATHER_CITY, "")
+                .getString(AppPrefs.WEATHER_CITY, "").orEmpty()
             val index = cityOptions.indexOf(savedCity).let { if (it < 0) 0 else it }
             setSelection(index)
         }
