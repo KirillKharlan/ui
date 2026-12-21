@@ -10,6 +10,9 @@ object AppPrefs {
     const val FPS = "fps"
     const val HZ = "hz"
     const val CUSTOM = "custom"
+    const val AIR_TEMP = "air_temperature"
+    const val WEATHER = "weather"
+    const val WEATHER_CITY = "weather_city"
 
     fun prefs(context: Context) =
         context.getSharedPreferences("floating_clock", Context.MODE_PRIVATE)
