@@ -95,6 +95,7 @@ class MainActivity : Activity() {
         content.addView(citySpinner)
         toggle(content, "Температура воздуха", AppPrefs.AIR_TEMP)
         toggle(content, "Погодные условия", AppPrefs.WEATHER)
+        text("Данные погоды: Open-Meteo. Обновление примерно раз в 30 минут.", 12f)
 
         text("Свой показатель", 19f, true)
         val custom = EditText(this).apply {
