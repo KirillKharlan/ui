@@ -13,6 +13,9 @@ object AppPrefs {
     const val AIR_TEMP = "air_temperature"
     const val WEATHER = "weather"
     const val WEATHER_CITY = "weather_city"
+    const val CLICK_THROUGH = "click_through"
+    const val TEXT_OPACITY = "text_opacity"
+    const val TEXT_COLOR = "text_color"
 
     fun prefs(context: Context) =
         context.getSharedPreferences("floating_clock", Context.MODE_PRIVATE)
