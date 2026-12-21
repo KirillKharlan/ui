@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.Gravity
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -53,6 +54,7 @@ class MainActivity : Activity() {
                 setPadding(0, 14, 0, 14)
             })
         }
+
         fun button(value: String, action: () -> Unit) {
             content.addView(Button(this).apply {
                 text = value
@@ -65,6 +67,7 @@ class MainActivity : Activity() {
         text("Выбери показатели для плавающей панели.", 14f)
         status = TextView(this).apply { setTextColor(Color.GREEN) }
         content.addView(status)
+
         button("Разрешение «Поверх других окон»") {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:$packageName")))
@@ -113,7 +116,11 @@ class MainActivity : Activity() {
         text("Внешний вид панели", 19f, true)
         addAppearanceSettings(content)
         toggle(content, "Пропускать нажатия сквозь панель", AppPrefs.CLICK_THROUGH, false)
-        text("Когда этот режим включён, нажатия проходят к приложению под панелью. Для перемещения панели выключи его.", 12f)
+        text(
+            "Когда режим включён, нажатия проходят к приложению под панелью. " +
+                "Чтобы переместить панель, временно выключи этот режим.",
+            12f
+        )
 
         text("Свой показатель", 19f, true)
         val custom = EditText(this).apply {
@@ -130,7 +137,11 @@ class MainActivity : Activity() {
         }
         button("Показать панель") { startOverlay() }
         button("Скрыть панель") { stopService(Intent(this, OverlayService::class.java)) }
-        text("FPS сторонних игр может быть недоступен обычному приложению. Температура устройства берётся с датчика аккумулятора.", 12f)
+        text(
+            "FPS сторонних игр может быть недоступен обычному приложению. " +
+                "Температура устройства берётся с датчика аккумулятора.",
+            12f
+        )
         updateStatus()
     }
 
@@ -140,20 +151,22 @@ class MainActivity : Activity() {
         val preview = TextView(this).apply {
             text = "19:23:22  •  21.12.2026 | 1  •  90 Hz"
             textSize = 16f
-            setPadding(0, 8, 0, 8)
+            setPadding(0, dp(8), 0, dp(8))
+            includeFontPadding = false
         }
         parent.addView(preview)
 
         val opacityLabel = TextView(this).apply {
             setTextColor(Color.WHITE)
             textSize = 14f
+            setPadding(0, dp(8), 0, 0)
         }
         parent.addView(opacityLabel)
 
-        val currentOpacity = prefs.getInt(AppPrefs.TEXT_OPACITY, 100).coerceIn(10, 100)
+        val initialOpacity = prefs.getInt(AppPrefs.TEXT_OPACITY, 100).coerceIn(10, 100)
         val opacitySeek = SeekBar(this).apply {
             max = 90
-            progress = currentOpacity - 10
+            progress = initialOpacity - 10
         }
         parent.addView(opacitySeek)
 
@@ -164,6 +177,7 @@ class MainActivity : Activity() {
             preview.setTextColor(color)
             preview.alpha = opacity / 100f
         }
+
         opacitySeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 val value = (progress + 10).coerceIn(10, 100)
@@ -178,102 +192,59 @@ class MainActivity : Activity() {
             text = "Цвет текста"
             setTextColor(Color.WHITE)
             textSize = 14f
-            setPadding(0, 14, 0, 8)
+            setPadding(0, dp(14), 0, dp(8))
         }
         parent.addView(paletteTitle)
 
-        val rows = listOf(paletteColors.take(4), paletteColors.drop(4))
-        rows.forEach { rowColors ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, 4, 0, 4)
-            }
-            rowColors.forEach { (name, color) ->
-                val swatch = TextView(this).apply {
-                    gravity = android.view.Gravity.CENTER
-                    textSize = 18f
-                    contentDescription = name
-                    val size = dp(38)
-                    layoutParams = LinearLayout.LayoutParams(size, size).apply {
-                        marginEnd = dp(14)
-                    }
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(color)
-                        val selected = prefs.getInt(AppPrefs.TEXT_COLOR, Color.WHITE) == color
-                        setStroke(dp(if (selected) 3 else 1), if (selected) Color.WHITE else Color.GRAY)
-                    }
-                    if (prefs.getInt(AppPrefs.TEXT_COLOR, Color.WHITE) == color) {
-                        text = "✓"
-                        setTextColor(if (color == Color.YELLOW || color == Color.CYAN || color == Color.WHITE) Color.BLACK else Color.WHITE)
-                    }
-                    setOnClickListener {
-                        prefs.edit().putInt(AppPrefs.TEXT_COLOR, color).apply()
-                        addAppearanceSettingsRefresh(parent, preview, opacityLabel)
-                        // Rebuild the palette so the selection ring moves to the new color.
-                        val index = parent.indexOfChild(paletteTitle)
-                        if (index >= 0) {
-                            // The palette rows immediately follow the palette title.
-                            while (parent.childCount > index + 1) parent.removeViewAt(index + 1)
-                            addPaletteRows(parent, paletteTitle, preview, opacityLabel)
+        val paletteContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        parent.addView(paletteContainer)
+
+        lateinit var renderPalette: () -> Unit
+        renderPalette = {
+            paletteContainer.removeAllViews()
+            paletteColors.chunked(4).forEach { colors ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, dp(4), 0, dp(4))
+                }
+                colors.forEach { (name, color) ->
+                    val selected = prefs.getInt(AppPrefs.TEXT_COLOR, Color.WHITE) == color
+                    val swatch = TextView(this).apply {
+                        gravity = Gravity.CENTER
+                        textSize = 17f
+                        contentDescription = name
+                        layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+                            marginEnd = dp(14)
+                        }
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(color)
+                            setStroke(dp(if (selected) 3 else 1),
+                                if (selected) Color.WHITE else Color.GRAY)
+                        }
+                        if (selected) {
+                            text = "✓"
+                            setTextColor(
+                                if (color == Color.WHITE || color == Color.YELLOW || color == Color.CYAN)
+                                    Color.BLACK else Color.WHITE
+                            )
+                        }
+                        setOnClickListener {
+                            prefs.edit().putInt(AppPrefs.TEXT_COLOR, color).apply()
+                            updatePreview()
+                            renderPalette()
                         }
                     }
+                    row.addView(swatch)
                 }
-                row.addView(swatch)
+                paletteContainer.addView(row)
             }
-            parent.addView(row)
         }
 
+        renderPalette()
         updatePreview()
-    }
-
-    private fun addAppearanceSettingsRefresh(parent: LinearLayout, preview: TextView, opacityLabel: TextView) {
-        val prefs = AppPrefs.prefs(this)
-        preview.setTextColor(prefs.getInt(AppPrefs.TEXT_COLOR, Color.WHITE))
-        val opacity = prefs.getInt(AppPrefs.TEXT_OPACITY, 100).coerceIn(10, 100)
-        opacityLabel.text = "Прозрачность текста: $opacity%"
-        preview.alpha = opacity / 100f
-    }
-
-    private fun addPaletteRows(parent: LinearLayout, paletteTitle: TextView, preview: TextView, opacityLabel: TextView) {
-        val prefs = AppPrefs.prefs(this)
-        paletteColors.chunked(4).forEach { rowColors ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, 4, 0, 4)
-            }
-            rowColors.forEach { (name, color) ->
-                val swatch = TextView(this).apply {
-                    gravity = android.view.Gravity.CENTER
-                    textSize = 18f
-                    contentDescription = name
-                    layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply {
-                        marginEnd = dp(14)
-                    }
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(color)
-                        val selected = prefs.getInt(AppPrefs.TEXT_COLOR, Color.WHITE) == color
-                        setStroke(dp(if (selected) 3 else 1), if (selected) Color.WHITE else Color.GRAY)
-                    }
-                    if (prefs.getInt(AppPrefs.TEXT_COLOR, Color.WHITE) == color) {
-                        text = "✓"
-                        setTextColor(if (color == Color.YELLOW || color == Color.CYAN || color == Color.WHITE) Color.BLACK else Color.WHITE)
-                    }
-                    setOnClickListener {
-                        prefs.edit().putInt(AppPrefs.TEXT_COLOR, color).apply()
-                        addAppearanceSettingsRefresh(parent, preview, opacityLabel)
-                        val index = parent.indexOfChild(paletteTitle)
-                        if (index >= 0) {
-                            while (parent.childCount > index + 1) parent.removeViewAt(index + 1)
-                            addPaletteRows(parent, paletteTitle, preview, opacityLabel)
-                        }
-                    }
-                }
-                row.addView(swatch)
-            }
-            parent.addView(row)
-        }
     }
 
     private fun dp(value: Int): Int =

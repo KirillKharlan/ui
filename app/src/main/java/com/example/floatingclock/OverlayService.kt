@@ -3,7 +3,6 @@ package com.example.floatingclock
 import android.app.*
 import android.content.*
 import android.graphics.Color
-import android.graphics.PixelFormat
 import android.net.TrafficStats
 import android.os.*
 import android.provider.Settings
@@ -70,29 +69,49 @@ class OverlayService : Service() {
         return START_STICKY
     }
 
+    private fun windowFlags(clickThrough: Boolean): Int {
+        var value = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        if (clickThrough) value = value or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        return value
+    }
+
+    private fun windowAlpha(clickThrough: Boolean): Float {
+        val opacity = AppPrefs.prefs(this)
+            .getInt(AppPrefs.TEXT_OPACITY, 100)
+            .coerceIn(10, 100) / 100f
+
+        // Android 12+ limits pass-through touches through untrusted overlays
+        // whose combined opacity is above the system obscuring threshold.
+        return if (clickThrough) minOf(opacity, 0.79f) else opacity
+    }
+
     private fun showPanel() {
         if (panel != null) return
         val prefs = AppPrefs.prefs(this)
+        val clickThrough = AppPrefs.enabled(this, AppPrefs.CLICK_THROUGH, false)
+
         params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                (if (AppPrefs.enabled(this, AppPrefs.CLICK_THROUGH, false)) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0),
-            PixelFormat.TRANSLUCENT
+            windowFlags(clickThrough),
+            android.graphics.PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = prefs.getInt("x", 16)
             y = prefs.getInt("y", 100)
+            alpha = windowAlpha(clickThrough)
         }
+
         val view = TextView(this).apply {
             setTextColor(prefs.getInt(AppPrefs.TEXT_COLOR, Color.WHITE))
             textSize = 13f
-            setPadding(2, 2, 2, 2)
+            setPadding(0, 0, 0, 0)
+            includeFontPadding = false
             background = null
-            alpha = prefs.getInt(AppPrefs.TEXT_OPACITY, 100).coerceIn(10, 100) / 100f
         }
+
         var downX = 0f
         var downY = 0f
         var startX = 0
@@ -100,8 +119,10 @@ class OverlayService : Service() {
         view.setOnTouchListener { v, e ->
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX = e.rawX; downY = e.rawY
-                    startX = params.x; startY = params.y
+                    downX = e.rawX
+                    downY = e.rawY
+                    startX = params.x
+                    startY = params.y
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -117,6 +138,7 @@ class OverlayService : Service() {
                 else -> true
             }
         }
+
         panel = view
         wm.addView(view, params)
     }
@@ -155,25 +177,24 @@ class OverlayService : Service() {
     private fun refresh() {
         val view = panel ?: return
         val prefs = AppPrefs.prefs(this)
-
         val clickThrough = AppPrefs.enabled(this, AppPrefs.CLICK_THROUGH, false)
-        val desiredFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-            (if (clickThrough) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0)
-        if (params.flags != desiredFlags) {
-            params.flags = desiredFlags
+        val newFlags = windowFlags(clickThrough)
+        val newAlpha = windowAlpha(clickThrough)
+
+        if (params.flags != newFlags || params.alpha != newAlpha) {
+            params.flags = newFlags
+            params.alpha = newAlpha
             try {
                 wm.updateViewLayout(view, params)
             } catch (_: Exception) {
             }
         }
-
         view.setTextColor(prefs.getInt(AppPrefs.TEXT_COLOR, Color.WHITE))
-        view.alpha = prefs.getInt(AppPrefs.TEXT_OPACITY, 100).coerceIn(10, 100) / 100f
 
         val lines = mutableListOf<String>()
-        if (AppPrefs.enabled(this, AppPrefs.CLOCK))
+        if (AppPrefs.enabled(this, AppPrefs.CLOCK)) {
             lines += LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
+        }
         if (AppPrefs.enabled(this, AppPrefs.DATE)) {
             val d = LocalDate.now()
             lines += d.format(DateTimeFormatter.ofPattern("dd.MM.uuuu")) + " | " + d.dayOfWeek.value
@@ -182,7 +203,9 @@ class OverlayService : Service() {
         if (AppPrefs.enabled(this, AppPrefs.TEMP)) lines += batteryTemp()
         if (AppPrefs.enabled(this, AppPrefs.FPS)) lines += "FPS —"
         @Suppress("DEPRECATION")
-        if (AppPrefs.enabled(this, AppPrefs.HZ)) lines += "${wm.defaultDisplay.refreshRate.toInt()} Hz"
+        if (AppPrefs.enabled(this, AppPrefs.HZ)) {
+            lines += "${wm.defaultDisplay.refreshRate.toInt()} Hz"
+        }
 
         val city = prefs.getString(AppPrefs.WEATHER_CITY, "").orEmpty()
         val info = weatherInfo?.takeIf { it.city == city }
@@ -203,6 +226,7 @@ class OverlayService : Service() {
             val custom = prefs.getString("custom_text", "").orEmpty()
             if (custom.isNotBlank()) lines += custom
         }
+
         view.text = lines.joinToString("  •  ")
         view.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
     }
@@ -214,7 +238,9 @@ class OverlayService : Service() {
         val seconds = max(0.001, (now - oldTime) / 1000.0)
         val result = if (rx < 0 || tx < 0 || oldRx < 0 || oldTx < 0) "↓ — ↑ —"
         else "↓ ${format((rx - oldRx).coerceAtLeast(0) / seconds)} ↑ ${format((tx - oldTx).coerceAtLeast(0) / seconds)}"
-        oldRx = rx; oldTx = tx; oldTime = now
+        oldRx = rx
+        oldTx = tx
+        oldTime = now
         return result
     }
 
