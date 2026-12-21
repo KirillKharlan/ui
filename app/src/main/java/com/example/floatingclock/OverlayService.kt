@@ -1,0 +1,167 @@
+package com.example.floatingclock
+
+import android.app.*
+import android.content.*
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.net.TrafficStats
+import android.os.*
+import android.provider.Settings
+import android.view.*
+import android.widget.TextView
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.max
+
+class OverlayService : Service() {
+    private lateinit var wm: WindowManager
+    private var panel: TextView? = null
+    private lateinit var params: WindowManager.LayoutParams
+    private val handler = Handler(Looper.getMainLooper())
+    private var oldRx = TrafficStats.getTotalRxBytes()
+    private var oldTx = TrafficStats.getTotalTxBytes()
+    private var oldTime = SystemClock.elapsedRealtime()
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            refresh()
+            handler.postDelayed(this, 1000)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        val channel = NotificationChannel("clock", "Плавающие часы", NotificationManager.IMPORTANCE_LOW)
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val notification = Notification.Builder(this, "clock")
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("Плавающая панель активна")
+            .setContentText("Нажми, чтобы открыть настройки")
+            .setOngoing(true)
+            .setContentIntent(PendingIntent.getActivity(this, 0,
+                Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .build()
+        startForeground(10, notification)
+
+        if (!Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        showPanel()
+        handler.removeCallbacks(ticker)
+        refresh()
+        handler.post(ticker)
+        return START_STICKY
+    }
+
+    private fun showPanel() {
+        if (panel != null) return
+        val prefs = AppPrefs.prefs(this)
+        params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = prefs.getInt("x", 16)
+            y = prefs.getInt("y", 100)
+        }
+        val view = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            setPadding(14, 10, 14, 10)
+            background = GradientDrawable().apply {
+                setColor(Color.argb(220, 16, 21, 28))
+                cornerRadius = 16f
+                setStroke(1, Color.argb(90, 255, 255, 255))
+            }
+        }
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        view.setOnTouchListener { v, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX; downY = e.rawY
+                    startX = params.x; startY = params.y
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    params.x = startX + (e.rawX - downX).toInt()
+                    params.y = startY + (e.rawY - downY).toInt()
+                    wm.updateViewLayout(v, params)
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    prefs.edit().putInt("x", params.x).putInt("y", params.y).apply()
+                    true
+                }
+                else -> true
+            }
+        }
+        panel = view
+        wm.addView(view, params)
+    }
+
+    private fun refresh() {
+        val view = panel ?: return
+        val lines = mutableListOf<String>()
+        if (AppPrefs.enabled(this, AppPrefs.CLOCK))
+            lines += LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
+        if (AppPrefs.enabled(this, AppPrefs.DATE)) {
+            val d = LocalDate.now()
+            lines += d.format(DateTimeFormatter.ofPattern("dd.MM.uuuu")) + " | " + d.dayOfWeek.value
+        }
+        if (AppPrefs.enabled(this, AppPrefs.NETWORK)) lines += networkSpeed()
+        if (AppPrefs.enabled(this, AppPrefs.TEMP)) lines += batteryTemp()
+        if (AppPrefs.enabled(this, AppPrefs.FPS)) lines += "FPS —"
+        if (AppPrefs.enabled(this, AppPrefs.HZ)) lines += "${display?.refreshRate?.toInt() ?: 0} Hz"
+        if (AppPrefs.enabled(this, AppPrefs.CUSTOM, false)) {
+            val custom = AppPrefs.prefs(this).getString("custom_text", "").orEmpty()
+            if (custom.isNotBlank()) lines += custom
+        }
+        view.text = lines.joinToString("  •  ")
+        view.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun networkSpeed(): String {
+        val now = SystemClock.elapsedRealtime()
+        val rx = TrafficStats.getTotalRxBytes()
+        val tx = TrafficStats.getTotalTxBytes()
+        val seconds = max(0.001, (now - oldTime) / 1000.0)
+        val result = if (rx < 0 || tx < 0 || oldRx < 0 || oldTx < 0) "↓ — ↑ —"
+        else "↓ ${format((rx - oldRx).coerceAtLeast(0) / seconds)} ↑ ${format((tx - oldTx).coerceAtLeast(0) / seconds)}"
+        oldRx = rx; oldTx = tx; oldTime = now
+        return result
+    }
+
+    private fun format(value: Double): String =
+        if (value >= 1024 * 1024) String.format(Locale.US, "%.1f MB/s", value / (1024 * 1024))
+        else String.format(Locale.US, "%.1f KB/s", value / 1024)
+
+    private fun batteryTemp(): String {
+        val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val raw = intent?.getIntExtra("temperature", -1) ?: -1
+        return if (raw > 0) "АКБ ${"%.1f".format(Locale.US, raw / 10f)}°C" else "АКБ —"
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(ticker)
+        panel?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        panel = null
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+}
