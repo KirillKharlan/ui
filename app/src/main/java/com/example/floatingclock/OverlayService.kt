@@ -171,7 +171,7 @@ class OverlayService : Service() {
 
         val prefs = AppPrefs.prefs(this)
         val city = prefs.getString(AppPrefs.WEATHER_CITY, "").orEmpty()
-        val info = weatherInfo
+        val info = weatherInfo?.takeIf { it.city == city }
         if (AppPrefs.enabled(this, AppPrefs.AIR_TEMP)) {
             val value = info?.let { "Воздух ${WeatherClient.formatTemperature(it.temperature)}" }
                 ?: if (city.isBlank()) "Воздух: выбери город"
