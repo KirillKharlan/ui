@@ -4,7 +4,6 @@ import android.app.*
 import android.content.*
 import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.net.TrafficStats
 import android.os.*
 import android.provider.Settings
@@ -78,7 +77,9 @@ class OverlayService : Service() {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                (if (AppPrefs.enabled(this, AppPrefs.CLICK_THROUGH, false)) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0),
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -86,14 +87,11 @@ class OverlayService : Service() {
             y = prefs.getInt("y", 100)
         }
         val view = TextView(this).apply {
-            setTextColor(Color.WHITE)
+            setTextColor(prefs.getInt(AppPrefs.TEXT_COLOR, Color.WHITE))
             textSize = 13f
-            setPadding(14, 10, 14, 10)
-            background = GradientDrawable().apply {
-                setColor(Color.argb(220, 16, 21, 28))
-                cornerRadius = 16f
-                setStroke(1, Color.argb(90, 255, 255, 255))
-            }
+            setPadding(2, 2, 2, 2)
+            background = null
+            alpha = prefs.getInt(AppPrefs.TEXT_OPACITY, 100).coerceIn(10, 100) / 100f
         }
         var downX = 0f
         var downY = 0f
@@ -156,6 +154,23 @@ class OverlayService : Service() {
 
     private fun refresh() {
         val view = panel ?: return
+        val prefs = AppPrefs.prefs(this)
+
+        val clickThrough = AppPrefs.enabled(this, AppPrefs.CLICK_THROUGH, false)
+        val desiredFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            (if (clickThrough) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0)
+        if (params.flags != desiredFlags) {
+            params.flags = desiredFlags
+            try {
+                wm.updateViewLayout(view, params)
+            } catch (_: Exception) {
+            }
+        }
+
+        view.setTextColor(prefs.getInt(AppPrefs.TEXT_COLOR, Color.WHITE))
+        view.alpha = prefs.getInt(AppPrefs.TEXT_OPACITY, 100).coerceIn(10, 100) / 100f
+
         val lines = mutableListOf<String>()
         if (AppPrefs.enabled(this, AppPrefs.CLOCK))
             lines += LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
@@ -169,7 +184,6 @@ class OverlayService : Service() {
         @Suppress("DEPRECATION")
         if (AppPrefs.enabled(this, AppPrefs.HZ)) lines += "${wm.defaultDisplay.refreshRate.toInt()} Hz"
 
-        val prefs = AppPrefs.prefs(this)
         val city = prefs.getString(AppPrefs.WEATHER_CITY, "").orEmpty()
         val info = weatherInfo?.takeIf { it.city == city }
         if (AppPrefs.enabled(this, AppPrefs.AIR_TEMP)) {
