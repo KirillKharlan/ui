@@ -126,7 +126,8 @@ class OverlayService : Service() {
         if (AppPrefs.enabled(this, AppPrefs.NETWORK)) lines += networkSpeed()
         if (AppPrefs.enabled(this, AppPrefs.TEMP)) lines += batteryTemp()
         if (AppPrefs.enabled(this, AppPrefs.FPS)) lines += "FPS —"
-        if (AppPrefs.enabled(this, AppPrefs.HZ)) lines += "${display?.refreshRate?.toInt() ?: 0} Hz"
+        @Suppress("DEPRECATION")
+        if (AppPrefs.enabled(this, AppPrefs.HZ)) lines += "${wm.defaultDisplay.refreshRate.toInt()} Hz"
         if (AppPrefs.enabled(this, AppPrefs.CUSTOM, false)) {
             val custom = AppPrefs.prefs(this).getString("custom_text", "").orEmpty()
             if (custom.isNotBlank()) lines += custom
