@@ -78,6 +78,12 @@ class MainActivity : Activity() {
         toggle(content, "Часы с секундами", AppPrefs.CLOCK)
         toggle(content, "Дата и номер дня недели", AppPrefs.DATE)
         toggle(content, "Показывать год в дате", AppPrefs.DATE_YEAR)
+        content.addView(android.widget.Button(this).apply {
+            text = "Включить скриншот по обеим кнопкам громкости"
+            setOnClickListener {
+                startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        })
         toggle(content, "Скорость интернета ↓ / ↑", AppPrefs.NETWORK)
         toggle(content, "Температура: процессор / АКБ (°C)", AppPrefs.TEMP)
         toggle(content, "FPS (если доступно)", AppPrefs.FPS)

@@ -41,8 +41,14 @@ class OverlayService : Service() {
         }
     }
 
+    fun hideFor(millis: Long) {
+        hiddenUntil = max(hiddenUntil, SystemClock.elapsedRealtime() + millis)
+        refresh()
+    }
+
     override fun onCreate() {
         super.onCreate()
+        instance = this
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         val channel = NotificationChannel("clock", "Плавающие часы", NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
@@ -299,11 +305,14 @@ class OverlayService : Service() {
         handler.removeCallbacks(ticker)
         panel?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         panel = null
+        instance = null
         super.onDestroy()
     }
 
-    private companion object {
-        const val ACTION_HIDE = "com.example.floatingclock.HIDE"
+    companion object {
+        var instance: OverlayService? = null
+            private set
+        private const val ACTION_HIDE = "com.example.floatingclock.HIDE"
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
