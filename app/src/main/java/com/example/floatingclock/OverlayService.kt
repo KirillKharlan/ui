@@ -79,7 +79,8 @@ class OverlayService : Service() {
 
     private fun windowFlags(clickThrough: Boolean): Int {
         var value = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            @Suppress("DEPRECATION") WindowManager.LayoutParams.FLAG_DITHER
         if (clickThrough) value = value or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         return value
     }
@@ -110,6 +111,8 @@ class OverlayService : Service() {
             x = prefs.getInt("x", 16)
             y = prefs.getInt("y", 100)
             alpha = windowAlpha(clickThrough)
+            // Эксперимент для MIUI/HyperOS: система может не включать в захват окно с этим именем.
+            title = "com.miui.screenrecorder"
         }
 
         val view = TextView(this).apply {
