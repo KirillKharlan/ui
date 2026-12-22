@@ -105,8 +105,10 @@ class OverlayService : Service() {
         }
 
         val view = TextView(this).apply {
-            setTextColor(prefs.getInt(AppPrefs.TEXT_COLOR, Color.WHITE))
-            textSize = 13f
+            setTextColor(prefs.getInt(AppPrefs.TEXT_COLOR, Color.BLACK))
+            textSize = 18f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setShadowLayer(dp(3).toFloat(), 0f, 0f, Color.WHITE)
             setPadding(0, 0, 0, 0)
             includeFontPadding = false
             background = null
@@ -189,7 +191,12 @@ class OverlayService : Service() {
             } catch (_: Exception) {
             }
         }
-        view.setTextColor(prefs.getInt(AppPrefs.TEXT_COLOR, Color.WHITE))
+        val textColor = prefs.getInt(AppPrefs.TEXT_COLOR, Color.BLACK)
+        view.setTextColor(textColor)
+        view.setShadowLayer(
+            dp(3).toFloat(), 0f, 0f,
+            if (Color.luminance(textColor) > 0.5f) Color.BLACK else Color.WHITE
+        )
 
         val lines = mutableListOf<String>()
         if (AppPrefs.enabled(this, AppPrefs.CLOCK)) {

@@ -25,6 +25,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
 
     private val paletteColors = listOf(
+        "Чёрный" to Color.BLACK,
         "Белый" to Color.WHITE,
         "Жёлтый" to Color.YELLOW,
         "Зелёный" to Color.GREEN,
@@ -150,7 +151,8 @@ class MainActivity : Activity() {
 
         val preview = TextView(this).apply {
             text = "19:23:22  •  21.12.2026 | 1  •  90 Hz"
-            textSize = 16f
+            textSize = 18f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
             setPadding(0, dp(8), 0, dp(8))
             includeFontPadding = false
         }
@@ -172,9 +174,11 @@ class MainActivity : Activity() {
 
         fun updatePreview() {
             val opacity = prefs.getInt(AppPrefs.TEXT_OPACITY, 100).coerceIn(10, 100)
-            val color = prefs.getInt(AppPrefs.TEXT_COLOR, Color.WHITE)
+            val color = prefs.getInt(AppPrefs.TEXT_COLOR, Color.BLACK)
             opacityLabel.text = "Прозрачность текста: $opacity%"
             preview.setTextColor(color)
+            preview.setShadowLayer(dp(3).toFloat(), 0f, 0f,
+                if (Color.luminance(color) > 0.5f) Color.BLACK else Color.WHITE)
             preview.alpha = opacity / 100f
         }
 
