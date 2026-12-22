@@ -71,7 +71,8 @@ class OverlayService : Service() {
 
     private fun windowFlags(clickThrough: Boolean): Int {
         var value = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_SECURE
         if (clickThrough) value = value or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         return value
     }
