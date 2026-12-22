@@ -77,8 +77,9 @@ class MainActivity : Activity() {
         text("Показатели", 19f, true)
         toggle(content, "Часы с секундами", AppPrefs.CLOCK)
         toggle(content, "Дата и номер дня недели", AppPrefs.DATE)
+        toggle(content, "Показывать год в дате", AppPrefs.DATE_YEAR)
         toggle(content, "Скорость интернета ↓ / ↑", AppPrefs.NETWORK)
-        toggle(content, "Температура устройства (АКБ)", AppPrefs.TEMP)
+        toggle(content, "Температура: процессор / АКБ (°C)", AppPrefs.TEMP)
         toggle(content, "FPS (если доступно)", AppPrefs.FPS)
         toggle(content, "Герцовка экрана (Hz)", AppPrefs.HZ)
 
@@ -140,7 +141,7 @@ class MainActivity : Activity() {
         button("Скрыть панель") { stopService(Intent(this, OverlayService::class.java)) }
         text(
             "FPS сторонних игр может быть недоступен обычному приложению. " +
-                "Температура устройства берётся с датчика аккумулятора.",
+                "Если телефон не даёт читать датчик процессора, вместо него будет «—».",
             12f
         )
         updateStatus()
