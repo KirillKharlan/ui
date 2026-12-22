@@ -186,8 +186,9 @@ class OverlayService : Service() {
                 weatherInfo = it
                 weatherFailed = false
             }.onFailure {
-                weatherInfo = null
+                // Оставляем прошлые данные и повторяем через минуту.
                 weatherFailed = true
+                lastWeatherRequest = SystemClock.elapsedRealtime() - weatherRefreshInterval + 60_000
             }
             refresh()
         }

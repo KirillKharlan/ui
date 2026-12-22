@@ -5,7 +5,6 @@ import android.os.Looper
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 import java.util.Locale
 
 object WeatherClient {
@@ -49,43 +48,56 @@ object WeatherClient {
         }.start()
     }
 
+    private val COORDINATES = listOf(
+        50.4501 to 30.5234, 49.9935 to 36.2304, 46.4825 to 30.7233, 48.4647 to 35.0462,
+        47.8388 to 35.1396, 49.8397 to 24.0297, 49.2331 to 28.4682, 49.5883 to 34.5514,
+        51.4982 to 31.2893, 50.9077 to 34.7981, 49.4444 to 32.0598, 50.2547 to 28.6587,
+        50.6199 to 26.2516, 50.7472 to 25.3254, 49.5535 to 25.5948, 48.9226 to 24.7111,
+        48.6208 to 22.2879, 46.9750 to 31.9946, 46.6354 to 32.6169, 48.5079 to 32.2623,
+        48.2921 to 25.9358
+    )
+
     private fun fetchBlocking(city: String): WeatherInfo {
-        val encodedCity = URLEncoder.encode(city, "UTF-8")
-        val geocodingUrl =
-            "https://geocoding-api.open-meteo.com/v1/search?name=$encodedCity&count=10&language=ru&format=json"
-        val geocoding = JSONObject(download(geocodingUrl))
-        val places = geocoding.optJSONArray("results")
+        val (lat, lon) = COORDINATES.getOrNull(CITIES.indexOf(city))
             ?: throw IllegalStateException("Город не найден")
-
-        var place: JSONObject? = null
-        for (i in 0 until places.length()) {
-            val item = places.optJSONObject(i) ?: continue
-            if (item.optString("country_code") == "UA") {
-                place = item
-                break
-            }
-        }
-        if (place == null && places.length() > 0) place = places.optJSONObject(0)
-        val selectedPlace = place ?: throw IllegalStateException("Город не найден")
-
-        val latitude = selectedPlace.getDouble("latitude")
-        val longitude = selectedPlace.getDouble("longitude")
-        val weatherUrl =
-            "https://api.open-meteo.com/v1/forecast?latitude=$latitude&longitude=$longitude&current=temperature_2m,weather_code&temperature_unit=celsius&timezone=auto"
-        val weatherJson = JSONObject(download(weatherUrl))
-        val current = weatherJson.optJSONObject("current")
-            ?: throw IllegalStateException("Нет текущих погодных данных")
-        val temperature = current.optDouble("temperature_2m", Double.NaN)
-        if (temperature.isNaN()) throw IllegalStateException("Нет температуры")
-        val code = current.optInt("weather_code", -1)
+        // Если первый источник не ответил, пробуем второй.
+        val (temperature, code) = runCatching { openMeteo(lat, lon) }
+            .getOrElse { metNorway(lat, lon) }
         val condition = describe(code)
+        return WeatherInfo(city, temperature, condition.first, condition.second)
+    }
 
-        return WeatherInfo(
-            city = city,
-            temperature = temperature,
-            description = condition.first,
-            icon = condition.second
-        )
+    private fun openMeteo(lat: Double, lon: Double): Pair<Double, Int> {
+        val json = JSONObject(download(
+            "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code"
+        ))
+        val current = json.getJSONObject("current")
+        return current.getDouble("temperature_2m") to current.optInt("weather_code", -1)
+    }
+
+    private fun metNorway(lat: Double, lon: Double): Pair<Double, Int> {
+        val json = JSONObject(download(
+            "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=$lat&lon=$lon"
+        ))
+        val data = json.getJSONObject("properties").getJSONArray("timeseries")
+            .getJSONObject(0).getJSONObject("data")
+        val temperature = data.getJSONObject("instant").getJSONObject("details")
+            .getDouble("air_temperature")
+        val symbol = data.optJSONObject("next_1_hours")?.optJSONObject("summary")
+            ?.optString("symbol_code").orEmpty()
+        val code = when {
+            "thunder" in symbol -> 95
+            "snow" in symbol -> 71
+            "sleet" in symbol -> 66
+            "rain" in symbol -> 61
+            "fog" in symbol -> 45
+            symbol.startsWith("clearsky") -> 0
+            symbol.startsWith("fair") -> 1
+            symbol.startsWith("partlycloudy") -> 2
+            symbol.startsWith("cloudy") -> 3
+            else -> -1
+        }
+        return temperature to code
     }
 
     private fun download(address: String): String {
@@ -94,6 +106,7 @@ object WeatherClient {
         connection.readTimeout = 10000
         connection.requestMethod = "GET"
         connection.setRequestProperty("Accept", "application/json")
+        connection.setRequestProperty("User-Agent", "FloatingClock/1.0 github.com/KirillKharlan/ui")
         return try {
             val code = connection.responseCode
             if (code !in 200..299) {
