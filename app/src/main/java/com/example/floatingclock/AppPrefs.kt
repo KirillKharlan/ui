@@ -5,6 +5,7 @@ import android.content.Context
 object AppPrefs {
     const val CLOCK = "clock"
     const val DATE = "date"
+    const val DATE_YEAR = "date_year"
     const val NETWORK = "network"
     const val TEMP = "temperature"
     const val FPS = "fps"

@@ -8,17 +8,20 @@ import android.os.*
 import android.provider.Settings
 import android.view.*
 import android.widget.TextView
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 class OverlayService : Service() {
     private lateinit var wm: WindowManager
     private var panel: TextView? = null
     private lateinit var params: WindowManager.LayoutParams
     private val handler = Handler(Looper.getMainLooper())
+    private var hiddenUntil = 0L
     private var oldRx = TrafficStats.getTotalRxBytes()
     private var oldTx = TrafficStats.getTotalTxBytes()
     private var oldTime = SystemClock.elapsedRealtime()
@@ -54,8 +57,13 @@ class OverlayService : Service() {
             .setContentIntent(PendingIntent.getActivity(this, 0,
                 Intent(this, MainActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .addAction(Notification.Action.Builder(null, "Скрыть на 10 сек",
+                PendingIntent.getService(this, 1,
+                    Intent(this, OverlayService::class.java).setAction(ACTION_HIDE),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build())
             .build()
         startForeground(10, notification)
+        if (intent?.action == ACTION_HIDE) hiddenUntil = SystemClock.elapsedRealtime() + 10_000
 
         if (!Settings.canDrawOverlays(this)) {
             stopSelf()
@@ -72,7 +80,7 @@ class OverlayService : Service() {
     private fun windowFlags(clickThrough: Boolean): Int {
         var value = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-            WindowManager.LayoutParams.FLAG_SECURE
+            @Suppress("DEPRECATION") WindowManager.LayoutParams.FLAG_DITHER
         if (clickThrough) value = value or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         return value
     }
@@ -103,6 +111,8 @@ class OverlayService : Service() {
             x = prefs.getInt("x", 16)
             y = prefs.getInt("y", 100)
             alpha = windowAlpha(clickThrough)
+            // Эксперимент для MIUI/HyperOS: система может не включать в захват окно с этим именем.
+            title = "com.miui.screenrecorder"
         }
 
         val view = TextView(this).apply {
@@ -205,10 +215,12 @@ class OverlayService : Service() {
         }
         if (AppPrefs.enabled(this, AppPrefs.DATE)) {
             val d = LocalDate.now()
-            lines += d.format(DateTimeFormatter.ofPattern("dd.MM.uuuu")) + " | " + d.dayOfWeek.value
+            lines += d.format(DateTimeFormatter.ofPattern(
+                if (AppPrefs.enabled(this, AppPrefs.DATE_YEAR)) "dd.MM.uuuu" else "dd.MM"
+            )) + " | " + d.dayOfWeek.value
         }
         if (AppPrefs.enabled(this, AppPrefs.NETWORK)) lines += networkSpeed()
-        if (AppPrefs.enabled(this, AppPrefs.TEMP)) lines += batteryTemp()
+        if (AppPrefs.enabled(this, AppPrefs.TEMP)) lines += "${cpuTemp()} / ${batteryTemp()}"
         if (AppPrefs.enabled(this, AppPrefs.FPS)) lines += "FPS —"
         @Suppress("DEPRECATION")
         if (AppPrefs.enabled(this, AppPrefs.HZ)) {
@@ -233,7 +245,11 @@ class OverlayService : Service() {
         }
 
         view.text = lines.joinToString("  •  ")
-        view.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
+        view.visibility = when {
+            lines.isEmpty() -> View.GONE
+            SystemClock.elapsedRealtime() < hiddenUntil -> View.INVISIBLE
+            else -> View.VISIBLE
+        }
     }
 
     private fun dp(value: Int): Int =
@@ -259,7 +275,24 @@ class OverlayService : Service() {
     private fun batteryTemp(): String {
         val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val raw = intent?.getIntExtra("temperature", -1) ?: -1
-        return if (raw > 0) "АКБ ${"%.1f".format(Locale.US, raw / 10f)}°C" else "АКБ —"
+        return if (raw > 0) (raw / 10f).roundToInt().toString() else "—"
+    }
+
+    // Публичного API нет: читаем системные датчики, на части устройств доступ закрыт.
+    private fun cpuTemp(): String {
+        val zones = File("/sys/class/thermal").listFiles().orEmpty()
+        val values = zones.filter { it.name.startsWith("thermal_zone") }.mapNotNull { zone ->
+            try {
+                val type = File(zone, "type").readText().trim().lowercase(Locale.US)
+                if (listOf("cpu", "soc", "tsens").none { it in type }) return@mapNotNull null
+                val raw = File(zone, "temp").readText().trim().toFloat()
+                val celsius = if (raw > 1000) raw / 1000 else raw
+                celsius.takeIf { it in 10f..130f }
+            } catch (_: Exception) {
+                null
+            }
+        }
+        return values.maxOrNull()?.roundToInt()?.toString() ?: "—"
     }
 
     override fun onDestroy() {
@@ -267,6 +300,10 @@ class OverlayService : Service() {
         panel?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         panel = null
         super.onDestroy()
+    }
+
+    private companion object {
+        const val ACTION_HIDE = "com.example.floatingclock.HIDE"
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
