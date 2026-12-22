@@ -236,6 +236,9 @@ class OverlayService : Service() {
         view.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
     }
 
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
     private fun networkSpeed(): String {
         val now = SystemClock.elapsedRealtime()
         val rx = TrafficStats.getTotalRxBytes()
