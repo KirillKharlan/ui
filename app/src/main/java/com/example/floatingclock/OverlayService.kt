@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
 
 class OverlayService : Service() {
     private lateinit var wm: WindowManager
-    private var panel: TextView? = null
+    private var panel: OutlineTextView? = null
     private lateinit var params: WindowManager.LayoutParams
     private val handler = Handler(Looper.getMainLooper())
     private var hiddenUntil = 0L
@@ -121,14 +121,11 @@ class OverlayService : Service() {
             title = "com.miui.screenrecorder"
         }
 
-        val view = TextView(this).apply {
-            setTextColor(prefs.getInt(AppPrefs.TEXT_COLOR, Color.BLACK))
-            textSize = 18f
+        val view = OutlineTextView(this).apply {
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setShadowLayer(dp(3).toFloat(), 0f, 0f, Color.WHITE)
-            setPadding(0, 0, 0, 0)
             includeFontPadding = false
             background = null
+            applyStyle()
         }
 
         var downX = 0f
@@ -209,12 +206,7 @@ class OverlayService : Service() {
             } catch (_: Exception) {
             }
         }
-        val textColor = prefs.getInt(AppPrefs.TEXT_COLOR, Color.BLACK)
-        view.setTextColor(textColor)
-        view.setShadowLayer(
-            dp(3).toFloat(), 0f, 0f,
-            if (Color.luminance(textColor) > 0.5f) Color.BLACK else Color.WHITE
-        )
+        view.applyStyle()
 
         val lines = mutableListOf<String>()
         if (AppPrefs.enabled(this, AppPrefs.CLOCK)) {
