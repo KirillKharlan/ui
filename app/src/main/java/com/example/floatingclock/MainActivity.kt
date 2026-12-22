@@ -86,7 +86,7 @@ class MainActivity : Activity() {
             }
         })
         toggle(content, "Скорость интернета ↓ / ↑", AppPrefs.NETWORK)
-        toggle(content, "Температура: процессор / АКБ (°C)", AppPrefs.TEMP)
+        toggle(content, "Температура аккумулятора (°C)", AppPrefs.TEMP)
         toggle(content, "FPS (если доступно)", AppPrefs.FPS)
         toggle(content, "Герцовка экрана (Hz)", AppPrefs.HZ)
 
@@ -148,7 +148,7 @@ class MainActivity : Activity() {
         button("Скрыть панель") { stopService(Intent(this, OverlayService::class.java)) }
         text(
             "FPS сторонних игр может быть недоступен обычному приложению. " +
-                "Если телефон не даёт читать датчик процессора, вместо него будет «—».",
+                "Температура берётся с датчика аккумулятора.",
             12f
         )
         updateStatus()

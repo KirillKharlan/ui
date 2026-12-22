@@ -8,7 +8,6 @@ import android.os.*
 import android.provider.Settings
 import android.view.*
 import android.widget.TextView
-import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -219,7 +218,7 @@ class OverlayService : Service() {
             )) + " | " + d.dayOfWeek.value
         }
         if (AppPrefs.enabled(this, AppPrefs.NETWORK)) lines += networkSpeed()
-        if (AppPrefs.enabled(this, AppPrefs.TEMP)) lines += "${cpuTemp()} / ${batteryTemp()}"
+        if (AppPrefs.enabled(this, AppPrefs.TEMP)) lines += batteryTemp()
         if (AppPrefs.enabled(this, AppPrefs.FPS)) lines += "FPS —"
         @Suppress("DEPRECATION")
         if (AppPrefs.enabled(this, AppPrefs.HZ)) {
@@ -275,23 +274,6 @@ class OverlayService : Service() {
         val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val raw = intent?.getIntExtra("temperature", -1) ?: -1
         return if (raw > 0) (raw / 10f).roundToInt().toString() else "—"
-    }
-
-    // Публичного API нет: читаем системные датчики, на части устройств доступ закрыт.
-    private fun cpuTemp(): String {
-        val zones = File("/sys/class/thermal").listFiles().orEmpty()
-        val values = zones.filter { it.name.startsWith("thermal_zone") }.mapNotNull { zone ->
-            try {
-                val type = File(zone, "type").readText().trim().lowercase(Locale.US)
-                if (listOf("cpu", "soc", "tsens").none { it in type }) return@mapNotNull null
-                val raw = File(zone, "temp").readText().trim().toFloat()
-                val celsius = if (raw > 1000) raw / 1000 else raw
-                celsius.takeIf { it in 10f..130f }
-            } catch (_: Exception) {
-                null
-            }
-        }
-        return values.maxOrNull()?.roundToInt()?.toString() ?: "—"
     }
 
     override fun onDestroy() {
