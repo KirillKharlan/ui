@@ -145,6 +145,10 @@ class MainActivity : Activity() {
             12f
         )
         updateStatus()
+        // Без этого на Android 13+ не видно уведомление с кнопкой «Скрыть».
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
+        }
     }
 
     private fun addAppearanceSettings(parent: LinearLayout) {
