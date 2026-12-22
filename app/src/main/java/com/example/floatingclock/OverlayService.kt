@@ -217,15 +217,12 @@ class OverlayService : Service() {
         val city = prefs.getString(AppPrefs.WEATHER_CITY, "").orEmpty()
         val info = weatherInfo?.takeIf { it.city == city }
         if (AppPrefs.enabled(this, AppPrefs.AIR_TEMP)) {
-            val value = info?.let { "Воздух ${WeatherClient.formatTemperature(it.temperature)}" }
-                ?: if (city.isBlank()) "Воздух: выбери город"
-                else if (weatherFailed) "Воздух: нет данных" else "Воздух: —"
+            val value = info?.let { WeatherClient.formatTemperature(it.temperature) }
+                ?: "—"
             lines += value
         }
         if (AppPrefs.enabled(this, AppPrefs.WEATHER)) {
-            val value = info?.let { "${it.icon} ${it.description} · ${it.city}" }
-                ?: if (city.isBlank()) "Погода: выбери город"
-                else if (weatherFailed) "Погода: нет данных" else "Погода: —"
+            val value = info?.icon ?: "—"
             lines += value
         }
 
