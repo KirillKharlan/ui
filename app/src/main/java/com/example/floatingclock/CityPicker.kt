@@ -6,6 +6,8 @@ import android.os.Handler
 import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.View
+import android.view.ViewGroup
 import android.widget.*
 
 /** Выбор города: готовый список или поиск по названию. */
@@ -22,12 +24,42 @@ fun Activity.addCityPicker(parent: LinearLayout) {
             setSingleLine()
         }
         val status = TextView(this)
-        val adapter = ArrayAdapter<String>(this, android.R.layout.simple_list_item_1)
+        val prefs = AppPrefs.prefs(this)
+        fun saved() = prefs.getString("saved_cities", "").orEmpty().lines().filter { it.isNotBlank() }
         var values: List<String> = emptyList()
+        var onlySaved = false
+        val adapter = object : BaseAdapter() {
+            override fun getCount() = values.size
+            override fun getItem(position: Int) = values[position]
+            override fun getItemId(position: Int) = position.toLong()
+            override fun getView(position: Int, convert: View?, group: ViewGroup): View {
+                val city = values[position]
+                val row = LinearLayout(this@addCityPicker)
+                row.gravity = android.view.Gravity.CENTER_VERTICAL
+                row.addView(TextView(this@addCityPicker).apply {
+                    text = city.substringBefore('|')
+                    textSize = 16f
+                    setPadding(8, 24, 8, 24)
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                // Звёздочка у правого края: сохранить или убрать город.
+                row.addView(Button(this@addCityPicker, null, android.R.attr.borderlessButtonStyle).apply {
+                    text = if (city in saved()) "★" else "☆"
+                    textSize = 22f
+                    isFocusable = false
+                    setOnClickListener {
+                        val items = saved()
+                        val updated = if (city in items) items - city else items + city
+                        prefs.edit().putString("saved_cities", updated.joinToString("\n")).apply()
+                        if (onlySaved) values = updated
+                        notifyDataSetChanged()
+                    }
+                })
+                return row
+            }
+        }
         fun show(items: List<String>) {
             values = items
-            adapter.clear()
-            adapter.addAll(items.map { it.substringBefore('|') })
+            adapter.notifyDataSetChanged()
         }
         show(WeatherClient.CITIES)
         val list = ListView(this).apply { this.adapter = adapter }
@@ -35,6 +67,25 @@ fun Activity.addCityPicker(parent: LinearLayout) {
             orientation = LinearLayout.VERTICAL
             setPadding(32, 8, 32, 0)
             addView(input)
+            addView(LinearLayout(context).apply {
+                addView(Button(context).apply {
+                    text = "Все города"
+                    setOnClickListener {
+                        onlySaved = false
+                        input.setText("")
+                        show(WeatherClient.CITIES)
+                    }
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(Button(context).apply {
+                    text = "★ Мои города"
+                    setOnClickListener {
+                        input.setText("")
+                        onlySaved = true
+                        show(saved())
+                        status.text = if (saved().isEmpty()) "Пока пусто: нажми ☆ у города" else ""
+                    }
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            })
             addView(status)
             addView(list)
         }
@@ -55,9 +106,10 @@ fun Activity.addCityPicker(parent: LinearLayout) {
                 val query = text.toString().trim()
                 if (query.length < 2) {
                     status.text = ""
-                    show(WeatherClient.CITIES)
+                    show(if (onlySaved) saved() else WeatherClient.CITIES)
                     return
                 }
+                onlySaved = false
                 status.text = "Поиск…"
                 show(emptyList())
                 // Ждём паузу в наборе, чтобы не слать запрос на каждую букву.
