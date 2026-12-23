@@ -58,8 +58,14 @@ object WeatherClient {
     )
 
     private fun fetchBlocking(city: String): WeatherInfo {
-        val (lat, lon) = COORDINATES.getOrNull(CITIES.indexOf(city))
-            ?: throw IllegalStateException("Город не найден")
+        // Найденный поиском город хранится как "название|широта|долгота".
+        val parts = city.split('|')
+        val (lat, lon) = if (parts.size == 3) {
+            parts[1].toDouble() to parts[2].toDouble()
+        } else {
+            COORDINATES.getOrNull(CITIES.indexOf(city))
+                ?: throw IllegalStateException("Город не найден")
+        }
         // Если первый источник не ответил, пробуем второй.
         val (temperature, code) = runCatching { openMeteo(lat, lon) }
             .getOrElse { metNorway(lat, lon) }
@@ -98,6 +104,25 @@ object WeatherClient {
             else -> -1
         }
         return temperature to code
+    }
+
+    fun search(query: String, callback: (Result<List<String>>) -> Unit) {
+        Thread {
+            val result = runCatching {
+                val name = java.net.URLEncoder.encode(query, "UTF-8")
+                val found = JSONObject(download(
+                    "https://geocoding-api.open-meteo.com/v1/search?name=$name&count=20&language=ru"
+                )).optJSONArray("results")
+                (0 until (found?.length() ?: 0)).map { index ->
+                    val item = found!!.getJSONObject(index)
+                    val title = listOf("name", "admin1", "country")
+                        .map { item.optString(it) }.filter { it.isNotBlank() }
+                        .distinct().joinToString(", ").replace('|', ' ')
+                    "$title|${item.getDouble("latitude")}|${item.getDouble("longitude")}"
+                }
+            }
+            mainHandler.post { callback(result) }
+        }.start()
     }
 
     private fun download(address: String): String {

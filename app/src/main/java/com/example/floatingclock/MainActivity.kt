@@ -92,32 +92,7 @@ class MainActivity : Activity() {
 
         text("Погода", 19f, true)
         text("Выбери город. Геолокация не используется.", 14f)
-        val cityOptions = listOf("Выбери город") + WeatherClient.CITIES
-        val cityAdapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_item,
-            cityOptions
-        ).also {
-            it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        }
-        val citySpinner = Spinner(this).apply {
-            adapter = cityAdapter
-            val savedCity = AppPrefs.prefs(this@MainActivity)
-                .getString(AppPrefs.WEATHER_CITY, "").orEmpty()
-            val index = cityOptions.indexOf(savedCity).let { if (it < 0) 0 else it }
-            setSelection(index)
-        }
-        citySpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                val selectedCity = if (position == 0) "" else cityOptions[position]
-                AppPrefs.prefs(this@MainActivity).edit()
-                    .putString(AppPrefs.WEATHER_CITY, selectedCity)
-                    .apply()
-            }
-
-            override fun onNothingSelected(parent: AdapterView<*>?) {}
-        }
-        content.addView(citySpinner)
+        addCityPicker(content)
         toggle(content, "Температура воздуха", AppPrefs.AIR_TEMP)
         toggle(content, "Погодные условия", AppPrefs.WEATHER)
         text("Данные погоды: Open-Meteo. Обновление примерно раз в 30 минут.", 12f)
