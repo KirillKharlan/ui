@@ -25,6 +25,16 @@ jobs:
           packages: platform-tools
       - name: Install Android SDK
         run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+      - name: Restore signing key
+        env:
+          KEYSTORE: ${{ secrets.SIGNING_KEY }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::warning::Секрет SIGNING_KEY не задан, подпись будет временной"
+          else
+            mkdir -p "$HOME/.android"
+            echo "$KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
+          fi
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
