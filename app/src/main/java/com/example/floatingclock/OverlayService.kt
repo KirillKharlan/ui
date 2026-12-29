@@ -21,6 +21,8 @@ class OverlayService : Service() {
     private lateinit var params: WindowManager.LayoutParams
     private val handler = Handler(Looper.getMainLooper())
     private var hiddenUntil = 0L
+    // Служба доступности, в окне которой сейчас панель (null: обычное окно поверх приложений).
+    private var panelHost: ShotService? = null
     private var oldRx = TrafficStats.getTotalRxBytes()
     private var oldTx = TrafficStats.getTotalTxBytes()
     private var oldTime = SystemClock.elapsedRealtime()
@@ -102,13 +104,19 @@ class OverlayService : Service() {
 
     private fun showPanel() {
         if (panel != null) return
+        // Только окно службы доступности видно поверх экрана блокировки.
+        val host = ShotService.instance
+        panelHost = host
+        val context: Context = host ?: this
+        wm = context.getSystemService(WINDOW_SERVICE) as WindowManager
         val prefs = AppPrefs.prefs(this)
         val clickThrough = AppPrefs.enabled(this, AppPrefs.CLICK_THROUGH, false)
 
         params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            if (host != null) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+            else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             windowFlags(clickThrough),
             android.graphics.PixelFormat.TRANSLUCENT
         ).apply {
@@ -120,7 +128,7 @@ class OverlayService : Service() {
             title = "com.miui.screenrecorder"
         }
 
-        val view = OutlineTextView(this).apply {
+        val view = OutlineTextView(context).apply {
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             includeFontPadding = false
             background = null
@@ -188,6 +196,19 @@ class OverlayService : Service() {
             }
             refresh()
         }
+    }
+
+    private fun removePanel() {
+        panel?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        panel = null
+    }
+
+    /** Переносит панель, когда служба доступности включилась или выключилась. */
+    fun reattach() {
+        if (panel == null || panelHost === ShotService.instance) return
+        removePanel()
+        showPanel()
+        refresh()
     }
 
     private fun refresh() {
@@ -278,8 +299,7 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(ticker)
-        panel?.let { try { wm.removeView(it) } catch (_: Exception) {} }
-        panel = null
+        removePanel()
         instance = null
         super.onDestroy()
     }

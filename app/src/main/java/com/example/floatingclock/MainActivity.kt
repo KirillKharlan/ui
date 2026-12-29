@@ -80,7 +80,15 @@ class MainActivity : Activity() {
         toggle(content, "Показывать год в дате", AppPrefs.DATE_YEAR)
         addStyleControls(content)
         content.addView(android.widget.Button(this).apply {
-            text = "Включить скриншот по обеим кнопкам громкости"
+            text = "Не выключать: батарея и автозапуск"
+            setOnClickListener {
+                startActivity(android.content.Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:$packageName")))
+            }
+        })
+        content.addView(android.widget.Button(this).apply {
+            text = "Спец. возможности: экран блокировки и скриншот"
             setOnClickListener {
                 startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }

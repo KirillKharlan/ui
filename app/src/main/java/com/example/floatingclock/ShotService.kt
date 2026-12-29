@@ -86,6 +86,23 @@ class ShotService : AccessibilityService() {
         )
     }
 
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        OverlayService.instance?.reattach()
+    }
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        instance = null
+        OverlayService.instance?.reattach()
+        return super.onUnbind(intent)
+    }
+
+    companion object {
+        var instance: ShotService? = null
+            private set
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
 
